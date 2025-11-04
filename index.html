@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Daniel Carranza – CSW 38 Stage 1: Lone Particle</title>
+  <style>
+    /* Minimal, embedded CSS (Stage 1 requires single HTML file) */
+    :root {
+      --bg: #0b1220;     /* deep space */
+      --ink: #e8f1ff;    /* light text */
+      --accent: #4cc9f0; /* particle color */
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    }
+    header, footer {
+      text-align: center;
+      padding: .75rem 1rem;
+    }
+    header h1 {
+      margin: 0;
+      font-size: clamp(1.1rem, 1.6vw + .6rem, 1.6rem);
+      font-weight: 700;
+      letter-spacing: .02em;
+    }
+    .wrap {
+      display: grid;
+      place-items: center;
+      padding: .5rem 0 1rem;
+    }
+    /* Canvas fills most of the viewport; exact pixels handled in JS */
+    canvas {
+      width: min(96vw, 1200px);
+      height: min(78vh, 820px);
+      display: block;
+      border: 1px solid #1f2a44;
+      border-radius: 12px;
+      background: radial-gradient(1200px 800px at 10% 10%, #111a2e 0%, #0b1220 60%);
+      box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 0 0 1px #0e1930;
+    }
+    footer {
+      opacity: .8;
+      font-size: .9rem;
+    }
+    .hint {
+      text-align: center;
+      font-size: .9rem;
+      opacity: .8;
+      margin-top: .5rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CSW 38 – Bouncing Particles · Stage 1 (Lone Particle)</h1>
+  </header>
+
+  <div class="wrap">
+    <canvas id="stage"></canvas>
+    <p class="hint">The circle moves and bounces off the four edges. Resize the window to see the canvas adapt.</p>
+  </div>
+
+  <footer>
+    <p>Author: <strong>Daniel Carranza</strong> · File: <strong>D.Carranza.part_1.htm</strong></p>
+  </footer>
+
+  <script>
+    // ====== Canvas + High-DPI setup ======
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d', { alpha: true });
+
+    function resizeCanvas() {
+      // Match the CSS size while accounting for device pixel ratio for crispness
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const rect = canvas.getBoundingClientRect();
+      canvas.width  = Math.round(rect.width  * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // scale drawing ops to CSS pixels
+    }
+    addEventListener('resize', resizeCanvas, { passive: true });
+    resizeCanvas();
+
+    // ====== Particle class ======
+    class Particle {
+      constructor({ x, y, radius = 14, color = '#4cc9f0', dx = 3, dy = 2 }) {
+        this.x = x;
+        this.y = y;
+        this.radius = radius;
+        this.color = color;
+        this.dx = dx;
+        this.dy = dy;
+      }
+      draw(ctx) {
+        ctx.beginPath();
+        ctx.fillStyle = this.color;
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      update(bounds) {
+        // Move
+        this.x += this.dx;
+        this.y += this.dy;
+
+        // Edge detection and bounce (reverse corresponding velocity)
+        const left   = this.x - this.radius;
+        const right  = this.x + this.radius;
+        const top    = this.y - this.radius;
+        const bottom = this.y + this.radius;
+
+        if (left <= 0 && this.dx < 0)   { this.dx *= -1; this.x = this.radius; }
+        if (right >= bounds.w && this.dx > 0) { this.dx *= -1; this.x = bounds.w - this.radius; }
+        if (top <= 0 && this.dy < 0)    { this.dy *= -1; this.y = this.radius; }
+        if (bottom >= bounds.h && this.dy > 0) { this.dy *= -1; this.y = bounds.h - this.radius; }
+      }
+    }
+
+    // ====== Create one particle with a safe random start ======
+    function random(min, max) { return Math.random() * (max - min) + min; }
+
+    function makeParticle() {
+      const rect = canvas.getBoundingClientRect();
+      const radius = 16;
+      // Start at least one radius from edges
+      const x = random(radius + 2, rect.width - radius - 2);
+      const y = random(radius + 2, rect.height - radius - 2);
+      // Random direction and speed (keep it modest)
+      const dx = (Math.random() < 0.5 ? -1 : 1) * random(2, 4);
+      const dy = (Math.random() < 0.5 ? -1 : 1) * random(1.5, 3.5);
+      return new Particle({ x, y, radius, color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4cc9f0', dx, dy });
+    }
+
+    let particle = makeParticle();
+
+    // If the canvas size changes (e.g., window resize), keep the particle in-bounds
+    function clampParticleToBounds() {
+      const r = particle.radius;
+      const rect = canvas.getBoundingClientRect();
+      particle.x = Math.min(Math.max(particle.x, r), rect.width - r);
+      particle.y = Math.min(Math.max(particle.y, r), rect.height - r);
+    }
+    addEventListener('resize', clampParticleToBounds, { passive: true });
+
+    // ====== Animation loop ======
+    function animate() {
+      // Clear entire canvas
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Update + draw
+      const rect = canvas.getBoundingClientRect();
+      particle.update({ w: rect.width, h: rect.height });
+      particle.draw(ctx);
+
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+
+    // Optional: re-seed the particle on click (handy for demo)
+    canvas.addEventListener('click', () => { particle = makeParticle(); });
+  </script>
+</body>
+</html>
